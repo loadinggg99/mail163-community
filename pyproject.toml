@@ -4,29 +4,20 @@ build-backend = "hatchling.build"
 
 [project]
 name = "netease-mail-mcp"
-version = "0.1.0"
+version = "0.1.1"
 description = "A local, read-only MCP server for a personal NetEase 163 inbox"
-readme = {content-type = "text/markdown", text = '''
-# 网易邮箱 MCP · 只读首版
-
-Python 3.11+，stdio，个人 @163.com 收件箱。仅提供 `list_emails`、`search_emails`、`read_email`，不发信、不改标记、不取附件内容。
-
-在项目目录运行 `uv run --isolated --frozen python demo_flow.py`，不用账号即可通过 MCP 客户端完成“搜索发票 → 打开 → 验证仍未读”。`mcp.demo.json` 是本机配置示例，换机器后替换为自己的 uv 和项目绝对路径。
-
-真邮箱：在网页版开启 IMAP 并生成客户端授权码；将 `NETEASE_EMAIL`、`NETEASE_AUTH_CODE` 放进本机进程环境，运行 `uv run --isolated --frozen netease-mail-mcp --check`。自检只验证认证和只读打开 INBOX，不披露邮件。移除客户端配置里的 `--demo` 切到真实模式，并在客户端安全配置中注入这两个变量。切勿使用网页登录密码、提交授权码或将它发给 AI。工具返回给客户端的邮件内容可能被转给模型，使用前检查客户端策略。
-
-日期按服务器收件日期，含起日不含止日；主题和发件人在本地解码后匹配。每次至多检查 200 个候选头、返回 50 条，`complete=false` 时请使用原条件与 `next_cursor` 继续。正文默认 4000 字符，可调至 16000，超出时显式标注。列表中的 `date` 是发件方写入的邮件头日期，可能与收件日期不同。
-
-测试：`uv run --isolated --frozen python -m unittest discover -s tests -v`。在自己准备好的测试邮箱中放一封近 7 天、主题含“发票”的未读邮件，可显式运行 `uv run --isolated --frozen python demo_flow.py --live` 验证真实链路；不会打印真实正文或发件人。
-''' }
+readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["mcp>=1.18,<2", "IMAPClient>=3.0.1,<4"]
+dependencies = [
+    "mcp==2.3.0",
+    "imapclient==4.3.0",
+]
 
 [project.scripts]
 netease-mail-mcp = "netease_mail_mcp.server:main"
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/demo_flow.py", "/mcp.demo.json", "/uv.lock", "/pyproject.toml", "/.gitignore"]
+include = ["/src", "/tests", "/demo_flow.py", "/mcp.demo.json", "/uv.lock", "/pyproject.toml", "/README.md", "/.gitignore"]
 exclude = ["**/__pycache__/**", "**/*.pyc"]
 
 [tool.hatch.build.targets.wheel]

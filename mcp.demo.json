@@ -2,7 +2,15 @@
   "mcpServers": {
     "netease-mail-demo": {
       "command": "/opt/homebrew/bin/uv",
-      "args": ["run", "--isolated", "--frozen", "--project", "/Volumes/Code/agent_development_workspace/netease-mail-mcp", "netease-mail-mcp", "--demo"]
+      "args": [
+        "run",
+        "--isolated",
+        "--frozen",
+        "--project",
+        "/Volumes/Code/agent_development_workspace/netease-mail-mcp",
+        "netease-mail-mcp",
+        "--demo"
+      ]
     }
   }
 }

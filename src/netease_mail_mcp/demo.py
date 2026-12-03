@@ -1,3 +1,4 @@
+"""内存邮箱：用相对今天的虚构邮件实现 Mailbox 接口，供无账号演示和回归测试。"""
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -17,7 +18,7 @@ class _Message:
 
 
 class _DemoBox:
-    epoch = "10001"
+    epoch = "10001"  # 工具调用之间会重建模拟邮箱；固定代号才能复用搜索返回的邮件 ID。
 
     def __init__(self, today: date):
         # 固定一次会话的“今天”，即使跨午夜也不会改变筛选结果。

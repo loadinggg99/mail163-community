@@ -1,3 +1,7 @@
+"""真实 163 邮箱后端。每次工具调用独占一个只读 IMAP 会话，不与其他调用共享连接。
+
+先用 SEARCH 找候选 UID，再用 FETCH 取必要的字段或 MIME 部件，不取整封邮件。
+"""
 import base64
 import binascii
 import logging
@@ -43,6 +47,7 @@ def _errors(message: str) -> Iterator[None]:
 
 @contextmanager
 def open_live() -> Iterator["_Box"]:
+    """先校验配置，再经 TLS 登录并只读选择 INBOX；调用方异常退出也必须释放连接。"""
     address = os.environ.get("NETEASE_EMAIL", "")
     code = os.environ.get("NETEASE_AUTH_CODE", "")
     if not _ADDRESS.fullmatch(address) or len(address.split("@")[0]) > 64:
@@ -50,7 +55,7 @@ def open_live() -> Iterator["_Box"]:
     if not re.fullmatch(r"[\x21-\x7e]+", code):
         raise MailError("请将 NETEASE_AUTH_CODE 设置为邮箱客户端授权码。")
 
-    # IMAPClient 3.x 的调试日志包含 LOGIN 命令和邮箱；本 MCP 进程不输出协议日志。
+    # IMAP 调试日志可能包含邮件或认证信息；本 MCP 进程不输出协议日志。
     for name in ("imapclient.imapclient", "imapclient.imaplib"):
         logging.getLogger(name).disabled = True
     with _errors("无法建立 163 IMAP 连接。"):
@@ -118,6 +123,11 @@ class _Part:
 
 
 def _inspect(root) -> tuple[_Part | None, list[str]]:
+    """只遍历 BODYSTRUCTURE（邮件的部件目录），返回一个正文位置和可识别的附件名。
+
+    path 是服务器用的 1 起始部件编号，如 2.1；display 表示当前分支是否有资格作正文。
+    命名附件、内嵌邮件均不能成为外层正文；合格部件中优先选纯文本，才回退到 HTML。
+    """
     best = None
     names = []
 
@@ -211,6 +221,8 @@ class _Box:
                 raise MailError(_TOO_LARGE)
             if part.encoding not in ("7bit", "8bit", "binary", "base64", "quoted-printable"):
                 raise MailError("正文使用了不支持的传输编码。")
+            # PEEK 不置已读，只取选中的部件；多请求 1 字节，才能区分恰好到上限和实际超限。
+            # 即使服务器未在 BODYSTRUCTURE 提供大小，也不能回退为下载整封邮件。
             section = f"BODY.PEEK[{part.section}]<0.{_MAX_WIRE_BYTES + 1}>"
             row = self._client.fetch([uid], [section]).get(uid, {})
             data = row.get(f"BODY[{part.section}]<0>".encode("ascii"))

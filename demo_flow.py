@@ -1,4 +1,7 @@
-"""Run an actual MCP client against the offline mailbox: python demo_flow.py."""
+"""从客户端视角验收：启动服务子进程，走真正的 stdio 协议完成搜索、阅读和复查。
+
+默认用虚构邮箱；只有显式 --live 才向服务进程提供测试账号并连接真实收件箱。
+"""
 import argparse
 import asyncio
 import json
@@ -8,15 +11,17 @@ from datetime import date, timedelta
 
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from mcp.types import CallToolResult
 
 
 async def exercise(*, live: bool = False) -> dict:
     args = ["-B", "-m", "netease_mail_mcp.server"]
     if not live:
         args.append("--demo")
-    # MCP clients do not normally inherit arbitrary environment variables.
+    # 显式控制子进程拿到的邮箱变量：演示不传，真实验收只传这两项。
     env = {k: os.environ[k] for k in ("NETEASE_EMAIL", "NETEASE_AUTH_CODE") if live and k in os.environ}
     params = StdioServerParameters(command=sys.executable, args=args, env=env)
+    # 这里建立的是真正的父子进程协议连接；同时覆盖启动、握手、序列化和工具调度。
     async with stdio_client(params) as (reader, writer), ClientSession(reader, writer) as client:
         await client.initialize()
         tools = sorted(t.name for t in (await client.list_tools()).tools)
@@ -25,9 +30,13 @@ async def exercise(*, live: bool = False) -> dict:
 
         async def call(name, args):
             result = await client.call_tool(name, args)
-            if result.isError:
+            if not isinstance(result, CallToolResult):
+                raise RuntimeError(f"{name} 返回了不支持的 MCP 结果类型。")
+            if result.is_error:
                 raise RuntimeError(f"{name} 调用失败：{result.content}")
-            return json.loads(result.content[0].text)
+            if result.structured_content is None:
+                raise RuntimeError(f"{name} 没有返回预期的结构化数据。")
+            return result.structured_content
 
         recent = await call("list_emails", {"limit": 2})
         query = {"subject": "发票", "unread_only": True,

@@ -16,12 +16,16 @@ class ProtocolTests(unittest.IsolatedAsyncioTestCase):
             await session.initialize()
             names = {t.name: t for t in (await session.list_tools()).tools}
             self.assertEqual(set(names), {"list_emails", "search_emails", "read_email"})
-            self.assertTrue(all(t.annotations.readOnlyHint for t in names.values()))
+            self.assertTrue(all(t.annotations and t.annotations.read_only_hint for t in names.values()))
+            result = await session.call_tool("list_emails", {"limit": 1})
+            self.assertFalse(result.is_error)
+            self.assertIsNotNone(result.structured_content)
+            self.assertEqual(len(result.structured_content["items"]), 1)
             response = await session.call_tool("read_email", {"email_id": "stale"})
-            self.assertTrue(response.isError)
+            self.assertTrue(response.is_error)
             self.assertIn("重新列出邮件", response.content[0].text)
             response = await session.call_tool("search_emails", {"since": "2026-02-30"})
-            self.assertTrue(response.isError)
+            self.assertTrue(response.is_error)
 
     def test_missing_config_never_opens_mailbox(self):
         env = {k: v for k, v in os.environ.items() if k not in {"NETEASE_EMAIL", "NETEASE_AUTH_CODE"}}

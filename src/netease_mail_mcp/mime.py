@@ -1,3 +1,4 @@
+"""邮件解码层，只处理字节和文本，不访问邮箱、链接或远程图片。"""
 from email import policy
 from email.errors import HeaderParseError
 from email.header import decode_header
@@ -30,6 +31,7 @@ def _header_value(value: str) -> str:
 
 
 def decode_header_bytes(raw: bytes) -> tuple[str, str, str]:
+    """解码邮件头，按 (主题, 发件人, 发件方日期) 返回，缺项留空；日期不是收件日。"""
     message = BytesHeaderParser(policy=policy.compat32).parsebytes(raw)
     fields = {}
     for key, value in message.raw_items():
@@ -67,6 +69,11 @@ class _HTMLText(HTMLParser):
 
 
 def decode_text(payload: bytes, charset: str | None, subtype: str) -> str:
+    """将已去除 Base64 / quoted-printable 编码的字节转成文本；不要重复做传输解码。
+
+    纯文本保留原样；HTML 只提取文字，不渲染页面。先尝试声明的字符集，再用 UTF-8 和
+    GB18030 兜底；不能保证发件人声明了错误但仍可解码的字符集时也能纠正乱码。
+    """
     text = _decode_bytes(payload, charset)
     if subtype.lower() not in ("html", "text/html"):
         return text
