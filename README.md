@@ -54,25 +54,34 @@ uv run --isolated --frozen python demo_flow.py
 
 **一个易错点：空页不是零命中。** 一次搜索最多检查 200 个候选邮件头。即使 `items=[]`，只要 `complete=false`，就要保持原筛选条件，用 `next_cursor` 查下一页。这个上限保护的是拉取邮件头的量，不是服务器返回的候选编号总数；大邮箱宜先按日期缩小范围。
 
-## 用自己的测试邮箱验收（可选）
+## 用自己的 163 邮箱做本机验收（不调用模型）
 
-先在 163 网页邮箱开启 IMAP，生成**客户端授权码**，不要用网页登录密码。下面是 macOS 默认 zsh 的交互式写法；授权码不回显，也不需要把它写进命令、代码或 JSON 文件：
+先在 163 网页邮箱开启 IMAP，为此次试验单独生成**客户端授权码**。不要用网页登录密码，也不要把授权码写入源码、配置示例、命令参数或聊天。授权码本身不是只读凭据；只读由项目的 IMAP 实现保证。
 
-```zsh
-read -r 'NETEASE_EMAIL?测试邮箱地址：'
-read -rs 'NETEASE_AUTH_CODE?客户端授权码（输入不显示）：'; printf '\n'
-export NETEASE_EMAIL NETEASE_AUTH_CODE
-uv run --isolated --frozen netease-mail-mcp --check
-```
-
-`--check` 只认证并只读打开收件箱，不取信。准备一封近七天、主题含“发票”、正文非空的未读测试邮件后，再运行：
+在项目根目录的 **macOS zsh 终端**运行下面这一整段。它先检查能否登录，再给你一个随机主题。看到提示后，用网页或另一台设备给自己的 163 地址发一封测试信：**完整复制终端输出的主题，正文随便写一句不含个人信息的话**。确认信到了收件箱且保持未读，再回终端按回车。
 
 ```zsh
-uv run --isolated --frozen python demo_flow.py --live
-unset NETEASE_EMAIL NETEASE_AUTH_CODE
+(
+  set +x
+  read -r 'NETEASE_EMAIL?163 邮箱地址：' || exit 1
+  read -rs 'NETEASE_AUTH_CODE?客户端授权码（输入不显示）：' || exit 1
+  printf '\n'
+  export NETEASE_EMAIL NETEASE_AUTH_CODE
+  uv run --isolated --frozen netease-mail-mcp --check || exit 1
+  test_id=$(uv run --isolated --frozen python -c 'import secrets; print(secrets.token_hex(6))') || exit 1
+  printf '请发送一封主题完全相同的测试邮件：发票 MCP测试-%s\n' "$test_id"
+  read -r 'ready?测试邮件到达收件箱且仍未读后，按回车继续：' || exit 1
+  uv run --isolated --frozen python demo_flow.py --live --test-id "$test_id"
+)
 ```
 
-成功时真实模式只输出验收结果，不打印主题、正文或发件人。若用图形界面的 MCP 客户端，按它的配置方式单独传入这两个环境变量，并从启动参数移除 `--demo`；不要假设客户端能继承终端变量。**本地运行不等于邮件不出本机**：宿主可能把工具结果发给模型。公开演示用模拟数据，真实邮箱授权码不要发给 AI。
+- `--check` 只登录并以只读方式打开 `INBOX`，不查询邮件。外层括号让授权变量只存在于这次终端命令的子 shell 及其子进程；试验结束后不再使用时，到网易网页撤销此次授权码。
+- `--live --test-id` 只在今日及昨日收到的未读邮件中**读取完整主题相符的测试信正文**，不会用普通“发票”关键字随便打开一封邮件。IMAP 搜索可能在本机检查其他候选邮件头来匹配中文主题，但不读取它们的正文。成功只打印通过项；包括 `"读取后仍未读": true`，不打印邮件正文、主题、发件人或附件名，也不调用云模型。若没命中，检查完整主题、收件箱和未读状态；达到分页上限与“没有匹配”是不同结果。
+- **不要给接入 DeepSeek 等云模型的 Agent 移除 `--demo`。** 本机 `stdio` 不会自动阻止宿主把工具结果发给模型；真实验收请用上面的固定脚本。若之后用图形 MCP 客户端接真邮箱，要先确认宿主的数据流，再用它支持的安全配置给服务进程注入两项凭据，不假设其能继承终端变量。
+
+### Git 回退点
+
+`v0.1.0` 是从原始源码包恢复的首版；`before-live-validation` 是此次真实邮箱验收调整前的 MCP v2 基线。若只想打开旧版、保留当前工作目录，可在项目根目录用 `git worktree add --detach ../netease-mail-mcp-v0.1.0 v0.1.0` 建独立的旧版目录。
 
 ## 改完怎样证明没改坏？
 
