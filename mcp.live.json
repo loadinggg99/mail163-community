@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "netease-mail-live": {
+      "command": "/bin/bash",
+      "args": [
+        "/Volumes/Code/agent_development_workspace/netease-mail-mcp/run_live_server.sh"
+      ]
+    }
+  }
+}

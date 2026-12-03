@@ -9,14 +9,15 @@ from unittest.mock import Mock, call, patch
 from imapclient.exceptions import LoginError, ProtocolError
 from imapclient.response_parser import parse_fetch_response
 from imapclient.response_types import BodyData
+from imapclient import imap_utf7
 
 from netease_mail_mcp import imap_box
-from netease_mail_mcp.models import Body, Header, MailError
+from netease_mail_mcp.models import Attachment, Body, Folder, Header, MailError
 
 
-# 只传给假客户端；所有测试均不建立网络连接。
+# Passed only to the fake client; no test opens a network connection.
 _ENV = {"NETEASE_EMAIL": "offline-fixture@163.com", "NETEASE_AUTH_CODE": "fake-test-code"}
-_HEADER = "HEADER.FIELDS (SUBJECT FROM DATE)"
+_HEADER = imap_box._HEADER
 _LIMIT = 256 * 1024
 
 
@@ -88,7 +89,7 @@ class SessionTests(unittest.TestCase):
 
         for method, action, category in (("login", reject, "认证"),
                                          ("id_", ProtocolError("secret-marker"), "标识"),
-                                         ("select_folder", ProtocolError("secret-marker"), "只读")):
+                                         ("select_folder", ProtocolError("secret-marker"), "文件夹")):
             with self.subTest(method=method):
                 op = getattr(self.client, method)
                 op.side_effect = action
@@ -108,6 +109,17 @@ class SessionTests(unittest.TestCase):
                     self.fail("不应产生不稳定的邮件标识")
                 self.client.logout.assert_called_once()
                 self.client.reset_mock()
+
+    def test_selects_requested_folder_and_rejects_bad_names(self):
+        with imap_box.open_live("Sent") as box:
+            self.assertEqual(box.folder, "Sent")
+        self.client.select_folder.assert_called_once_with("Sent", readonly=True)
+        self.factory.reset_mock()
+        for folder in ("", "a\nb", "x" * 256):
+            with self.subTest(folder=folder), self.assertRaisesRegex(MailError, "文件夹"):
+                with imap_box.open_live(folder):
+                    self.fail("非法文件夹名不应建立会话")
+        self.factory.assert_not_called()
 
 
 class BoxTests(unittest.TestCase):
@@ -140,6 +152,69 @@ class BoxTests(unittest.TestCase):
             self.assertEqual(self.box.candidates(None, None, False, uid), [])
         self.client.search.assert_not_called()
 
+    def test_folders_decode_modified_utf7_and_lower_flags(self):
+        self.client.list_folders.return_value = [
+            ((b"\\Inbox",), b"/", b"INBOX"),
+            ((b"\\Sent", b"\\HasNoChildren"), b"/", imap_utf7.encode("已发送")),
+        ]
+        self.assertEqual(self.box.folders(), [
+            Folder("INBOX", ("\\inbox",), "/"),
+            Folder("已发送", ("\\sent", "\\hasnochildren"), "/"),
+        ])
+
+    def test_stats_uses_status_with_search_fallback(self):
+        self.client.folder_status.return_value = {
+            b"MESSAGES": 5, b"UNSEEN": 2, b"UIDNEXT": 6, b"UIDVALIDITY": 42,
+        }
+        self.assertEqual(self.box.stats(), {
+            "folder": "INBOX", "messages": 5, "unseen": 2, "uidnext": 6, "uidvalidity": 1,
+        })
+        self.client.folder_status.side_effect = ProtocolError("unsupported")
+        self.client.search.side_effect = [[1, 2, 3], [2]]
+        self.assertEqual(self.box.stats(), {
+            "folder": "INBOX", "messages": 3, "unseen": 1, "uidnext": None, "uidvalidity": 1,
+        })
+
+    def test_attachments_metadata_and_download(self):
+        attached = (b"TEXT", b"PLAIN", (b"NAME", b"a.txt"), None, None, b"7BIT", 3, 1)
+        structure = BodyData.create((text(), attached, b"MIXED"))
+        self.client.fetch.side_effect = [
+            {5: {b"BODYSTRUCTURE": structure}},
+            {5: {b"BODYSTRUCTURE": structure}},
+            {5: {b"BODY[2]<0>": b"abc"}},
+            {5: {b"BODYSTRUCTURE": structure}},
+        ]
+        self.assertEqual(self.box.attachments(5), [Attachment("2", "a.txt", "text/plain", 3, "7bit")])
+        attachment, data = self.box.attachment(5, "2", 10)
+        self.assertEqual((attachment.filename, data), ("a.txt", b"abc"))
+        with self.assertRaisesRegex(MailError, "不存在"):
+            self.box.attachment(5, "9", 10)
+
+    def test_write_methods_require_writable_session(self):
+        with self.assertRaisesRegex(MailError, "只读"):
+            self.box.mark([1], True)
+        box = imap_box._Box(self.client, "1", "INBOX", readonly=False)
+        self.client.list_folders.return_value = [
+            ((b"\\Trash",), b"/", b"Trash"), ((b"\\Drafts",), b"/", b"Drafts"),
+        ]
+        self.assertEqual(box.mark([1, 2], True), 2)
+        self.client.add_flags.assert_called_once_with([1, 2], [b"\\Seen"])
+        self.assertEqual(box.move([1], "Trash"), 1)
+        self.client.move.assert_called_once_with([1], "Trash")
+        with self.assertRaisesRegex(MailError, "目标文件夹"):
+            box.move([1], "Nope")
+        self.client.reset_mock()
+        self.client.has_capability.side_effect = lambda capability: capability == "UIDPLUS"
+        self.assertEqual(box.move([2], "Trash"), 1)
+        self.client.copy.assert_called_once_with([2], "Trash")
+        self.client.delete_messages.assert_called_once_with([2], silent=True)
+        self.client.expunge.assert_called_once_with([2])
+        box.create_folder("新文件夹")
+        self.client.create_folder.assert_called_once_with("新文件夹")
+        self.assertEqual(box.trash_folder(), "Trash")
+        self.assertEqual(box.append_draft(b"raw"), 1)
+        self.client.append.assert_called_once_with("Drafts", b"raw", flags=(b"\\Draft",))
+
     def test_fetch_batch_header_peek_and_flags(self):
         field = f"BODY[{_HEADER}]".encode()
         raw = b"Subject: =?utf-8?b?5rWL6K+V?=\r\nFrom: Fixture\r\nDate: Mon, 1 Dec 2025 11:00:00 +0000\r\n\r\n"
@@ -151,6 +226,35 @@ class BoxTests(unittest.TestCase):
             8: Header(8, "", "", "", True),
         })
         self.client.fetch.assert_called_once_with([5, 8, 9, 11], [f"BODY.PEEK[{_HEADER}]", "FLAGS"])
+
+    def test_header_field_order_with_real_fetch_parser(self):
+        raw = b"From: Fixture\r\nSubject: =?utf-8?b?5rWL6K+V?=\r\n\r\n"
+        response = (b"1 (UID 5 FLAGS () BODY[HEADER.FIELDS (DATE REPLY-TO MESSAGE-ID CC FROM "
+                    b"SUBJECT REFERENCES TO)] {%d}" % len(raw))
+        self.client.fetch.return_value = parse_fetch_response([(response, raw), b")"])
+
+        self.assertEqual(self.box.headers([5]), {5: Header(5, "测试", "Fixture", "", True)})
+        self.client.fetch.assert_called_once_with([5], [f"BODY.PEEK[{_HEADER}]", "FLAGS"])
+
+    def test_header_response_accepts_only_the_requested_top_level_fields(self):
+        raw = b"Subject: Fixture\r\n\r\n"
+        keys = (
+            b"body[header.fields (date from subject to cc message-id references reply-to)]",
+            b"BODY[HEADER.FIELDS (DATE SUBJECT)]",
+            b"BODY[HEADER.FIELDS (DATE SUBJECT FROM TO)]",
+            b"BODY[HEADER.FIELDS.NOT (DATE SUBJECT FROM)]",
+            b"BODY[1.HEADER.FIELDS (DATE SUBJECT FROM)]",
+            b"BODY[HEADER.FIELDS (DATE SUBJECT FROM)]<0>",
+            b"BODY[HEADER]",
+            b"BODY[]",
+            b"BODY[HEADER.FIELDS (DATE SUBJECT FROM MESSAGE-ID)]",
+        )
+        self.client.fetch.return_value = {
+            uid: {key: raw, b"FLAGS": ()} for uid, key in enumerate(keys, start=1)
+        }
+        self.assertEqual(self.box.headers(list(self.client.fetch.return_value)), {
+            1: Header(1, "Fixture", "", "", True),
+        })
 
     def test_singlepart_real_fetch_parser_and_base64_charset(self):
         payload = base64.b64encode("测试".encode("gb18030"))
@@ -186,7 +290,7 @@ class BoxTests(unittest.TestCase):
 
     def test_no_displayable_part_never_fetches_payload(self):
         attached = text(disposition=(b"ATTACHMENT", None))
-        # 没有 disposition 的内嵌邮件也绝不能把内层 text/plain 当成正文。
+        # An embedded message without disposition must not expose its inner text/plain as the outer body.
         embedded = (b"MESSAGE", b"RFC822", None, None, None, b"7bit", 10, None, text(), 1)
         inline_image = (b"IMAGE", b"PNG", (b"NAME", b"diagram.png"))
         self.parts((attached, embedded, inline_image, b"MIXED"))

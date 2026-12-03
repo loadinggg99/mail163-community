@@ -1,11 +1,11 @@
-"""模拟邮箱和 IMAP 共用的数据结构与接口；业务层只依赖这里，不关心网络。"""
+"""Shared data structures and the mailbox protocol; the service layer never touches the network."""
 from dataclasses import dataclass
 from datetime import date
 from typing import Protocol
 
 
 class MailError(ValueError):
-    """可以原样展示给用户的失败原因，消息里不得含凭据、邮件内容或服务器原始响应。"""
+    """A failure message that is safe to show to users. It must not contain credentials, email content or raw server responses."""
 
 
 @dataclass(frozen=True)
@@ -15,6 +15,18 @@ class Header:
     sender: str
     date: str
     unread: bool
+    to: str = ""
+    cc: str = ""
+    message_id: str = ""
+    references: str = ""
+    reply_to: str = ""
+
+
+@dataclass(frozen=True)
+class Folder:
+    name: str
+    flags: tuple[str, ...] = ()
+    delimiter: str = "/"
 
 
 @dataclass(frozen=True)
@@ -24,11 +36,21 @@ class Body:
     attachments: list[str]
 
 
-class Mailbox(Protocol):
-    """后端契约：先查候选 UID，再批取邮件头；只有用户读指定邮件时才取正文。
+@dataclass(frozen=True)
+class Attachment:
+    attachment_id: str
+    filename: str
+    content_type: str
+    size: int | None = None
+    encoding: str = ""
 
-    epoch 是收件箱这一代的标识（真实后端取自 UIDVALIDITY）。before_uid 是严格上界；
-    headers 允许不返回已被其他客户端移除的 UID。所有操作都必须保持已读标志不变。
+
+class Mailbox(Protocol):
+    """Backend contract: find candidate UIDs, fetch headers in batches, and fetch a body only when the user reads one email.
+
+    epoch identifies one generation of a folder (UIDVALIDITY in the real backend).
+    before_uid is an exclusive upper bound. headers may omit UIDs removed by another
+    client. All read operations must keep the unread flag unchanged.
     """
     epoch: str
 
@@ -38,3 +60,21 @@ class Mailbox(Protocol):
     def headers(self, uids: list[int]) -> dict[int, Header]: ...
 
     def body(self, uid: int) -> Body: ...
+
+    def folders(self) -> list[Folder]: ...
+
+    def stats(self) -> dict: ...
+
+    def attachments(self, uid: int) -> list[Attachment]: ...
+
+    def attachment(self, uid: int, attachment_id: str, max_bytes: int) -> tuple[Attachment, bytes]: ...
+
+    def mark(self, uids: list[int], read: bool) -> int: ...
+
+    def move(self, uids: list[int], folder: str) -> int: ...
+
+    def trash_folder(self) -> str: ...
+
+    def create_folder(self, name: str) -> None: ...
+
+    def append_draft(self, raw: bytes) -> int: ...

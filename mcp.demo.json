@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "netease-mail-demo": {
+    "mail163-community-demo": {
       "command": "/opt/homebrew/bin/uv",
       "args": [
         "run",
@@ -8,7 +8,7 @@
         "--frozen",
         "--project",
         "/Volumes/Code/agent_development_workspace/netease-mail-mcp",
-        "netease-mail-mcp",
+        "mail163-community",
         "--demo"
       ]
     }

@@ -1,1 +1,1 @@
-"""网易个人邮箱只读 MCP。"""
+"""NetEase 163 mailbox MCP: read-only by default, optional confirmed sending."""

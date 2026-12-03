@@ -3,21 +3,37 @@ requires = ["hatchling>=1.26,<2"]
 build-backend = "hatchling.build"
 
 [project]
-name = "netease-mail-mcp"
-version = "0.1.1"
-description = "A local, read-only MCP server for a personal NetEase 163 inbox"
+name = "mail163-community"
+version = "0.3.0"
+description = "Mail163 Community: MCP server for a NetEase 163 mailbox; read-only by default, opt-in sending and mailbox organization"
 readme = "README.md"
 requires-python = ">=3.11"
+license = {text = "MIT"}
+authors = [{name = "mail163-community contributors"}]
+keywords = ["mcp", "model-context-protocol", "email", "163", "netease", "imap", "smtp"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "License :: OSI Approved :: MIT License",
+    "Topic :: Communications :: Email",
+    "Typing :: Typed",
+]
 dependencies = [
     "mcp==2.3.0",
     "imapclient==4.3.0",
 ]
 
 [project.scripts]
-netease-mail-mcp = "netease_mail_mcp.server:main"
+mail163-community = "netease_mail_mcp.server:main"
 
 [tool.hatch.build.targets.sdist]
-include = ["/src", "/tests", "/demo_flow.py", "/mcp.demo.json", "/uv.lock", "/pyproject.toml", "/README.md", "/.gitignore"]
+include = ["/src", "/tests", "/demo_flow.py", "/mcp.demo.json", "/mcp.live.json",
+           "/mcp.modelscope.json", "/uv.lock", "/pyproject.toml", "/README.md", "/LICENSE",
+           "/assets", "/.gitignore", "/check_live.sh", "/run_live_server.sh",
+           "/setup_local_env.sh", "/.env.example"]
 exclude = ["**/__pycache__/**", "**/*.pyc"]
 
 [tool.hatch.build.targets.wheel]

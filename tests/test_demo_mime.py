@@ -4,7 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from netease_mail_mcp.demo import open_demo
-from netease_mail_mcp.mime import decode_header_bytes, decode_text
+from netease_mail_mcp.mime import decode_header_bytes, decode_header_values, decode_text
 from netease_mail_mcp.models import MailError
 
 
@@ -22,6 +22,17 @@ class MimeTests(unittest.TestCase):
     def test_raw_gb18030_and_missing_fields(self):
         self.assertEqual(decode_header_bytes("Subject: 演示𠀀\r\n".encode("gb18030")), ("演示𠀀", "", ""))
         self.assertEqual(decode_header_bytes(b""), ("", "", ""))
+
+    def test_extra_thread_headers(self):
+        raw = (b"To: a@example.com\r\nCc: b@example.com\r\nMessage-ID: <m@example>\r\n"
+               b"References: <r1@example> <r2@example>\r\nReply-To: r@example.com\r\n"
+               b"Subject: S\r\n\r\n")
+        values = decode_header_values(raw)
+        self.assertEqual(values["to"], "a@example.com")
+        self.assertEqual(values["cc"], "b@example.com")
+        self.assertEqual(values["message-id"], "<m@example>")
+        self.assertEqual(values["references"], "<r1@example> <r2@example>")
+        self.assertEqual(values["reply-to"], "r@example.com")
 
     def test_damaged_encoding(self):
         raw = b"Subject: =?unknown?B?" + base64.b64encode("发票".encode("gbk")) + b"?="
@@ -47,7 +58,7 @@ class MimeTests(unittest.TestCase):
 
 class DemoTests(unittest.TestCase):
     def test_dates_unread_and_uid_boundaries(self):
-        # 取月初作为今天，验证跨年时也按接收日期过滤。
+        # Use the first day of the month to check received-date filtering across a year boundary.
         today = date(2026, 1, 3)
         with patch("netease_mail_mcp.demo.date") as clock:
             clock.today.return_value = today
@@ -65,6 +76,12 @@ class DemoTests(unittest.TestCase):
                 self.assertEqual(box.candidates(None, None, False, uid), [n for n in headers if n < uid])
                 self.assertEqual(set(ids), {n for n, h in headers.items() if h.unread and
                                              today - timedelta(days=6) <= date.fromisoformat(h.date) <= today})
+
+    def test_folders_and_stats(self):
+        with open_demo() as box:
+            self.assertEqual([folder.name for folder in box.folders()], ["INBOX", "Sent", "Drafts", "Trash"])
+            stats = box.stats()
+            self.assertEqual((stats["messages"], stats["unseen"]), (4, 2))
 
     def test_repeat_reads_and_attachment_names(self):
         with open_demo() as box:

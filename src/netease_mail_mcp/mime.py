@@ -1,4 +1,4 @@
-"""邮件解码层，只处理字节和文本，不访问邮箱、链接或远程图片。"""
+"""MIME decoding helpers. Works on bytes and text only; no network or link access."""
 from email import policy
 from email.errors import HeaderParseError
 from email.header import decode_header
@@ -18,7 +18,7 @@ def _decode_bytes(data: bytes, charset: str | None) -> str:
 
 
 def _header_value(value: str) -> str:
-    # compat32 的 raw_items 保留原始字节；Latin-1 仅用作可逆的字节映射。
+    # compat32 keeps raw header bytes; Latin-1 is only a reversible byte mapping.
     raw = re.sub(r"\r?\n[ \t]+", " ", value).encode("ascii", "surrogateescape")
     try:
         parts = decode_header(raw.decode("latin-1"))
@@ -30,15 +30,24 @@ def _header_value(value: str) -> str:
     ).strip()
 
 
-def decode_header_bytes(raw: bytes) -> tuple[str, str, str]:
-    """解码邮件头，按 (主题, 发件人, 发件方日期) 返回，缺项留空；日期不是收件日。"""
+_HEADER_FIELDS = ("subject", "from", "date", "to", "cc", "message-id", "references", "reply-to")
+
+
+def decode_header_values(raw: bytes) -> dict[str, str]:
+    """Decode selected headers into a lowercase field map; missing fields are empty."""
     message = BytesHeaderParser(policy=policy.compat32).parsebytes(raw)
-    fields = {}
+    fields: dict[str, str] = {}
     for key, value in message.raw_items():
         name = key.lower()
-        if name in ("subject", "from", "date") and name not in fields:
+        if name in _HEADER_FIELDS and name not in fields:
             fields[name] = _header_value(value)
-    return fields.get("subject", ""), fields.get("from", ""), fields.get("date", "")
+    return {name: fields.get(name, "") for name in _HEADER_FIELDS}
+
+
+def decode_header_bytes(raw: bytes) -> tuple[str, str, str]:
+    """Return (Subject, From, Date) as text; missing fields are empty. Date is not the received date."""
+    fields = decode_header_values(raw)
+    return fields["subject"], fields["from"], fields["date"]
 
 
 class _HTMLText(HTMLParser):
@@ -69,10 +78,10 @@ class _HTMLText(HTMLParser):
 
 
 def decode_text(payload: bytes, charset: str | None, subtype: str) -> str:
-    """将已去除 Base64 / quoted-printable 编码的字节转成文本；不要重复做传输解码。
+    """Decode bytes that are already transfer-decoded; do not decode transfer encoding twice.
 
-    纯文本保留原样；HTML 只提取文字，不渲染页面。先尝试声明的字符集，再用 UTF-8 和
-    GB18030 兜底；不能保证发件人声明了错误但仍可解码的字符集时也能纠正乱码。
+    Plain text is returned as is. HTML is reduced to visible text and is never rendered.
+    Try the declared charset first, then UTF-8 and GB18030 as fallbacks.
     """
     text = _decode_bytes(payload, charset)
     if subtype.lower() not in ("html", "text/html"):
@@ -82,6 +91,6 @@ def decode_text(payload: bytes, charset: str | None, subtype: str) -> str:
         parser.feed(text)
         parser.close()
     except AssertionError:
-        # HTMLParser 对损坏的标记声明会抛错；只保留已解析的可见文本。
+        # HTMLParser can raise on malformed markup; keep the text parsed so far.
         pass
     return "\n".join(line.strip() for line in "".join(parser.parts).splitlines() if line.strip())
