@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import patch
 
 from netease_mail_mcp import smtp_sender
+from netease_mail_mcp.attachments import Outgoing
 from netease_mail_mcp.models import MailError
 
 _ENV = {"NETEASE_EMAIL": "offline-fixture@163.com", "NETEASE_AUTH_CODE": "fake-code"}
@@ -23,7 +24,7 @@ class SmtpTests(unittest.TestCase):
                 result = call()
                 self.assertFalse(result["sent"])
                 self.assertTrue(result["needs_confirmation"])
-                self.assertEqual(result["preview"]["attachments"], 0)
+                self.assertEqual(result["preview"]["attachments"], [])
             factory.assert_not_called()
 
     def test_demo_send_never_connects(self):
@@ -55,6 +56,35 @@ class SmtpTests(unittest.TestCase):
             to="friend@example.com", subject="HTML", body="<p>正文</p>", html=True)
         self.assertTrue(msg.is_multipart())
         self.assertIsNotNone(msg.get_body(preferencelist=("html",)))
+
+    def test_attachment_becomes_mixed_and_keeps_body(self):
+        out = Outgoing(filename="报告 2026.pdf", data=b"%PDF-1.4", maintype="application",
+                       subtype="pdf")
+        for html in (False, True):
+            with self.subTest(html=html):
+                msg, _, _, _ = smtp_sender.prepare(
+                    to="friend@example.com", subject="附件", body="<p>正文</p>" if html else "正文",
+                    html=html, attachments=[out])
+                self.assertEqual(msg.get_content_type(), "multipart/mixed")
+                self.assertIsNotNone(msg.get_body(preferencelist=("html",) if html else ("plain",)))
+                names = [part.get_filename() for part in msg.iter_attachments()]
+                self.assertEqual(names, ["报告 2026.pdf"])
+                # 中文件名按 RFC 2231 编码，客户端才能正确显示
+                self.assertIn(b"filename*=utf-8''", msg.as_bytes())
+
+    def test_preview_lists_attachments_and_send_reports_count(self):
+        out = Outgoing(filename="a.txt", data=b"hello", maintype="text", subtype="plain")
+        preview = smtp_sender.preview(to="friend@example.com", subject="Hi", body="Hello",
+                                      attachments=[out])
+        self.assertEqual(preview["preview"]["attachments"],
+                         [{"filename": "a.txt", "size": 5, "content_type": "text/plain"}])
+        with patch("smtplib.SMTP_SSL") as factory:
+            smtp = factory.return_value.__enter__.return_value
+            result = smtp_sender.send(to="friend@example.com", subject="Hi", body="Hello",
+                                      confirm=True, attachments=[out])
+            self.assertEqual(result["attachment_count"], 1)
+            sent = smtp.send_message.call_args[0][0]
+            self.assertEqual(sent.get_content_type(), "multipart/mixed")
 
     def test_auth_and_network_errors_are_sanitized(self):
         with patch("smtplib.SMTP_SSL") as factory:

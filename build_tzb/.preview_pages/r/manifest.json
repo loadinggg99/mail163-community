@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 1,
+  "backend": "native",
+  "rasterEngine": "pdfium",
+  "source": "saved",
+  "inputPath": "/tmp/作品文本_check.pdf",
+  "sourceSha256": "52cd6c51ca48593483c3a53b2e28d0258cc458e45ca4dc80ade1caabae2f04a8",
+  "dpi": 144,
+  "pageCount": 11,
+  "images": [
+    {
+      "index": 1,
+      "page": 1,
+      "path": "/Volumes/Code/agent_development_workspace/netease-mail-mcp/build_tzb/.preview_pages/r/page-0001.png",
+      "width": 1190,
+      "height": 1684,
+      "rectangle": {
+        "x": 0,
+        "y": 0,
+        "width": 793.3333333333334,
+        "height": 1122.6666666666667
+      },
+      "byteLength": 167505
+    },
+    {
+      "index": 2,
+      "page": 2,
+      "path": "/Volumes/Code/agent_development_workspace/netease-mail-mcp/build_tzb/.preview_pages/r/page-0002.png",
+      "width": 1190,
+      "height": 1684,
+      "rectangle": {
+        "x": 0,
+        "y": 0,
+        "width": 793.3333333333334,
+        "height": 1122.6666666666667
+      },
+      "byteLength": 131776
+    },
+    {
+      "index": 3,
+      "page": 3,
+      "path": "/Volumes/Code/agent_development_workspace/netease-mail-mcp/build_tzb/.preview_pages/r/page-0003.png",
+      "width": 1190,
+      "height": 1684,
+      "rectangle": {
+        "x": 0,
+        "y": 0,
+        "width": 793.3333333333334,
+        "height": 1122.6666666666667
+      },
+      "byteLength": 301211
+    },
+    {
+      "index": 4,
+      "page": 9,
+      "path": "/Volumes/Code/agent_development_workspace/netease-mail-mcp/build_tzb/.preview_pages/r/page-0004.png",
+      "width": 1190,
+      "height": 1684,
+      "rectangle": {
+        "x": 0,
+        "y": 0,
+        "width": 793.3333333333334,
+        "height": 1122.6666666666667
+      },
+      "byteLength": 309959
+    },
+    {
+      "index": 5,
+      "page": 11,
+      "path": "/Volumes/Code/agent_development_workspace/netease-mail-mcp/build_tzb/.preview_pages/r/page-0005.png",
+      "width": 1190,
+      "height": 1684,
+      "rectangle": {
+        "x": 0,
+        "y": 0,
+        "width": 793.3333333333334,
+        "height": 1122.6666666666667
+      },
+      "byteLength": 164984
+    }
+  ],
+  "missingFonts": []
+}

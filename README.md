@@ -2,18 +2,20 @@
 
 > 非官方开源项目，与网易公司无关联；“网易”“163”仅用于说明兼容性，相关商标归其权利人所有。
 
-这个 Python 项目把个人 `@163.com` **整个邮箱**（收件箱、已发送、草稿箱、已删除、自定义文件夹）包装成 MCP 工具：读、搜、读正文、列文件夹、统计、附件列表/下载、等新邮件；设置 `NETEASE_MAIL_MODE=send` 后增加发送、回复、转发、存草稿；设置 `full` 后再增加标记已读/未读、移动、删除到垃圾箱、新建文件夹。所有发送/删除都必须先预览、再 `confirm=true`。可以把它理解成两端：`demo_flow.py` 是**提问的一方（客户端）**，`server.py` 是**提供工具的一方（服务端）**。两者用标准输入输出（stdio）通信。项目本身不调用大模型。
+这个 Python 项目把个人 `@163.com` **整个邮箱**（收件箱、已发送、草稿箱、已删除、自定义文件夹）包装成 MCP 工具：读、搜、读正文、列文件夹、统计、附件列表/下载、等新邮件；设置 `NETEASE_MAIL_MODE=send` 后增加发送、回复、转发、存草稿（可选本地附件，只限 `NETEASE_OUTBOX_DIR` 目录）；设置 `full` 后再增加标记已读/未读、移动、删除到垃圾箱、新建文件夹。所有发送/删除都必须先预览、再 `confirm=true`。可以把它理解成两端：`demo_flow.py` 是**提问的一方（客户端）**，`server.py` 是**提供工具的一方（服务端）**。两者用标准输入输出（stdio）通信。项目本身不调用大模型。
 
 ## 发布到魔搭 MCP 广场（STDIO 托管）
 
 魔搭的 STDIO 托管会用 `uvx` 从 PyPI 安装并启动服务，再给用户一个 SSE 连接地址；用户不需要本地装 Python。仓库里的 [mcp.modelscope.json](mcp.modelscope.json) 是可直接粘贴的服务配置：
+
+## 服务配置
 
 ```json
 {
   "mcpServers": {
     "mail163-community": {
       "command": "uvx",
-      "args": ["mail163-community@latest"],
+      "args": ["mail163-community"],
       "env": {
         "NETEASE_EMAIL": "your-account@163.com",
         "NETEASE_AUTH_CODE": "your-client-auth-code",
@@ -29,7 +31,7 @@
 - 发布前必须先把 `mail163-community` 发到 PyPI；`uvx` 的命令名和包名必须一致。
 - `env` 是用户连接时填写的字段，不要把真实授权码写进 README 或 JSON。
 - 部署检测只调用 `list_tools`；本服务无凭据也能启动并列出工具，检测可以通过，但**检测通过不代表能连 163**，上架后必须手动测搜索/读信。
-- 公开服务建议先用 `NETEASE_MAIL_MODE=send`；需要整理功能时再把该值改为 `full`，`full` 会额外暴露标记/移动/删除，删除仍需 `confirm=true`。附件下载默认单附件 1 MiB。
+- 公开服务建议先用 `NETEASE_MAIL_MODE=send`；需要整理功能时再把该值改为 `full`，`full` 会额外暴露标记/移动/删除，删除仍需 `confirm=true`。附件下载默认单附件 1 MiB；附件发送默认关闭，配置 `NETEASE_OUTBOX_DIR` 后才可用。
 
 发布步骤：
 
@@ -37,6 +39,20 @@
 2. 如果是 GitHub 快速创建，仓库根目录 README 必须包含上面的 `mcpServers` 配置；否则用魔搭“自定义创建”直接粘贴。
 3. 创建页填写：英文名 `mail163-community`、展示名“Mail163 Community（网易 163 邮箱 MCP，非官方）”、分类 `communication`、图标 [assets/icon-512.png](assets/icon-512.png)、托管类型“可托管部署”。
 4. 等待部署检测通过，在“连接”页填入自己的地址和授权码，再用“工具测试”验证 `list_emails` / `search_emails` / `read_email`。
+
+### 发新版本：先 PyPI，再魔搭
+
+魔搭托管的就是 `uvx mail163-community`，包从 PyPI 拉；**顺序不能反**——只改魔搭不发 PyPI，用户跑的还是旧代码。版本号是唯一契约，同一个号不能覆盖上传。
+
+1. 改 [pyproject.toml](pyproject.toml) 的 `version`（例如 `0.3.0` → `0.4.0`）。
+2. 跑离线回归：`uv run --isolated --frozen python -m unittest discover -s tests -v`。
+3. 构建：`rm -rf dist && uv build && ls dist/`，应出现新的 `mail163_community-0.4.0-py3-none-any.whl` 和 `.tar.gz`。
+4. 上传：`uv publish --token pypi-...`，或先 `export UV_PUBLISH_TOKEN=pypi-...` 再 `uv publish`。token 只出现在你自己的终端里，不要写进仓库、shell 历史或聊天。
+5. 验证安装：`uvx mail163-community@0.4.0 --check`。用精确版本号而不是 `@latest`，本地 `uvx` 有缓存，`@latest` 可能还是旧的；`--check` 会顺带打印附件下载/发送的开关状态。
+6. 回魔搭把这条服务**重新部署**一次：托管实例是部署时才 `uvx` 拉包的，不重新部署就一直跑旧版本。等服务管理页的部署检测通过，再用「工具测试」确认 `send_email` 的入参里出现了 `attachments`。
+7. PyPI 页面上的说明文字直接来自 `README.md`，构建时重新打包，发布后过一眼。
+
+> 魔搭托管实例里没有用户自己的文件，`NETEASE_OUTBOX_DIR` 在那里基本用不上：**附件发送只在本地源码或本地 `uvx` 方式下有意义**，服务说明里要写清楚，别让用户在托管版上找附件功能。
 
 ## 先跑一个看得见结果的例子
 
@@ -66,8 +82,9 @@ uv run --isolated --frozen python demo_flow.py
 3. 在 [service.py](src/netease_mail_mcp/service.py) 找 `Inbox.find()`：先找出日期和未读状态符合的候选编号，再分批读取邮件头，在本机匹配中文主题和发件人。返回的是 `items` 和 `next_cursor`，不是一堆正文。
 4. 回到 `demo_flow.py`：从命中项取 `email_id`，再调 `read_email`。`Inbox.read()` 校验 ID 后才读内容。模拟模式直接取虚构正文；真实模式在 [imap_box.py](src/netease_mail_mcp/imap_box.py) 的 `_Box.body()` 中只取可显示的正文部件。最后**重新搜索**，而不是拿上一次返回的 `unread` 冒充复查。
 5. 发送、回复、转发、草稿走 [smtp_sender.py](src/netease_mail_mcp/smtp_sender.py)：只有 `send`/`full` 模式才注册；`confirm=false` 只校验并返回预览，`confirm=true` 才连接 `smtp.163.com:465`。回复会带 `In-Reply-To`/`References`，草稿通过 IMAP `APPEND` 写入草稿箱。
-6. 附件走 `_Box.attachments()` / `_Box.attachment()`：先读 `BODYSTRUCTURE` 拿元数据，再按 section 取单个 MIME 部件；默认 1 MiB 上限，超过明确报错。
-7. `full` 模式的标记/移动/删除走 IMAP `STORE` / `COPY` + `\Deleted` + `UID EXPUNGE`（网易不支持 MOVE）；删除只移到垃圾箱，不做永久删除。
+6. 出站附件先在 [attachments.py](src/netease_mail_mcp/attachments.py) 校验：只读 `NETEASE_OUTBOX_DIR` 内的普通文件，越界、超数量或超大小直接报错，再把读好的字节交给 `smtp_sender` 拼 `multipart/mixed`。收信型的 Agent 不要用来信内容拼路径。
+7. 附件下载走 `_Box.attachments()` / `_Box.attachment()`：先读 `BODYSTRUCTURE` 拿元数据，再按 section 取单个 MIME 部件；默认 1 MiB 上限，超过明确报错。
+8. `full` 模式的标记/移动/删除走 IMAP `STORE` / `COPY` + `\Deleted` + `UID EXPUNGE`（网易不支持 MOVE）；删除只移到垃圾箱，不做永久删除。
 
 ## 文件地图：想改什么，该看哪里？
 
@@ -79,7 +96,8 @@ uv run --isolated --frozen python demo_flow.py
 | [models.py](src/netease_mail_mcp/models.py) | 约定两种后端必须提供哪些方法（`Mailbox`），以及邮件头 `Header`、正文 `Body` 和可公开错误 `MailError` 的含义。没有数据库。 |
 | [demo.py](src/netease_mail_mcp/demo.py) | 内存中的五封虚构邮件（含一封已发送）。改演示主题、相对日期、假附件名，就改这里。 |
 | [imap_box.py](src/netease_mail_mcp/imap_box.py) | 唯一连接网易 IMAP 的模块。负责 TLS、授权码登录、选文件夹、邮件头/正文/附件/统计，以及 full 模式的标记/移动/删除/建文件夹/草稿。 |
-| [smtp_sender.py](src/netease_mail_mcp/smtp_sender.py) | 唯一连接网易 SMTP 的模块。参数校验、预览、`confirm=true` 发送、回复头、草稿消息构建；不含附件发送。 |
+| [smtp_sender.py](src/netease_mail_mcp/smtp_sender.py) | 唯一连接网易 SMTP 的模块。参数校验、预览、`confirm=true` 发送、回复头、草稿消息构建；附件只接收已校验的字节，不碰文件系统。 |
+| [attachments.py](src/netease_mail_mcp/attachments.py) | 出站附件入口：`NETEASE_OUTBOX_DIR` 目录禁锢、数量/大小上限、MIME 推断，把文件读成内存里的 `Outgoing`。 |
 | [mime.py](src/netease_mail_mcp/mime.py) | 把邮件头和正文的字节变成可读文字。中文乱码、折行主题或 HTML 文本提取有问题，先看这里。 |
 | [__init__.py](src/netease_mail_mcp/__init__.py) | 标识 Python 包；不是启动入口。 |
 | [mcp.demo.json](mcp.demo.json) | 开发者本机的模拟模式启动示例；换机器时要改 `uv` 和项目路径。用户不需要。 |
@@ -106,10 +124,10 @@ uv run --isolated --frozen python demo_flow.py
 | `get_email_attachments` | readonly | `email_id`；返回文件名、类型、大小、`attachment_id`，不下载内容。 |
 | `download_attachment` | readonly（需开关） | `email_id`、`attachment_id`、`max_bytes`（默认 1 MiB，最大 5 MiB）；返回 Base64，超限报错。 |
 | `wait_for_message` | readonly | `folder`、`subject`、`sender`、`since`、`unread_only`、`timeout_seconds`（1–60）、`interval_seconds`、`limit`；只返回调用之后到达的匹配邮件。 |
-| `send_email` | send / full | `to`、`subject`、`body`、`cc`、`bcc`、`html`、`confirm`；纯地址、逗号分隔，不含附件。 |
+| `send_email` | send / full | `to`、`subject`、`body`、`cc`、`bcc`、`html`、`confirm`、`attachments`；纯地址、逗号分隔；`attachments` 是 `NETEASE_OUTBOX_DIR` 内的文件路径，最多 5 个、单文件 5 MiB、共 10 MiB。 |
 | `reply_email` | send / full | `email_id`、`body`、`reply_all`、`html`、`confirm`；自动带 `In-Reply-To`/`References` 和 `Re:` 主题。 |
-| `forward_email` | send / full | `email_id`、`to`、`body`、`html`、`confirm`；转发正文，不含附件。 |
-| `save_draft` | send / full | `to`、`subject`、`body`、`cc`、`bcc`、`html`；真正写入草稿箱，不发送。 |
+| `forward_email` | send / full | `email_id`、`to`、`body`、`html`、`confirm`、`attachments`；转发正文并可选带本地附件，不带原邮件附件。 |
+| `save_draft` | send / full | `to`、`subject`、`body`、`cc`、`bcc`、`html`、`attachments`；真正写入草稿箱，不发送。 |
 | `mark_emails_read` | full | `email_ids`（1–100 个，同文件夹）、`read`；批量标已读/未读。 |
 | `move_emails` | full | `email_ids`、`folder`；批量移动，目标不存在会报错。 |
 | `delete_emails` | full | `email_ids`、`confirm`；只移到垃圾箱，不永久删除；`confirm=false` 返回预览。 |
@@ -130,12 +148,13 @@ uv run --isolated --frozen python demo_flow.py
 1. 首次调用 `confirm=false`，只做校验并返回预览；
 2. 确认后用完全相同的参数加 `confirm=true` 再调用一次。
 
-`save_draft`、`mark_emails_read`、`move_emails`、`create_folder` 不需要二次确认。附件下载需要 `NETEASE_ALLOW_ATTACHMENTS=1`，默认关闭；它是只读操作，但会把附件内容交给调用方。没有永久删除工具，也没有附件发送工具。
+`save_draft`、`mark_emails_read`、`move_emails`、`create_folder` 不需要二次确认。附件下载需要 `NETEASE_ALLOW_ATTACHMENTS=1`，默认关闭；它是只读操作，但会把附件内容交给调用方。附件发送默认关闭：配置 `NETEASE_OUTBOX_DIR` 后才能带附件，且只读该目录内的文件。没有永久删除工具，也不支持转发时携带原邮件附件。
 
 | 环境变量 | 默认 | 说明 |
 |---|---|---|
 | `NETEASE_MAIL_MODE` | `readonly` | `readonly` / `send` / `full`。 |
 | `NETEASE_ALLOW_ATTACHMENTS` | `0` | `1` 才注册 `download_attachment`。 |
+| `NETEASE_OUTBOX_DIR` | 无 | 配置后才允许发送附件；只读该目录内的普通文件，相对路径相对此目录解析，符号链接按解析后的真实路径判断。 |
 | `NETEASE_EMAIL` | 无 | 完整的 `@163.com` 邮箱地址。 |
 | `NETEASE_AUTH_CODE` | 无 | 客户端授权码，不是网页登录密码；IMAP 和 SMTP 共用。 |
 
@@ -166,24 +185,7 @@ uv run --isolated --frozen python demo_flow.py
 
 ## 用户怎么接（stdio）
 
-发布到 PyPI 后，用户只需要 `uvx`，**不需要 clone 项目、不需要绝对路径、不需要 `.env.local`**：
-
-```json
-{
-  "mcpServers": {
-    "mail163-community": {
-      "command": "uvx",
-      "args": ["mail163-community@latest"],
-      "env": {
-        "NETEASE_EMAIL": "you@163.com",
-        "NETEASE_AUTH_CODE": "your-client-auth-code",
-        "NETEASE_MAIL_MODE": "send",
-        "NETEASE_ALLOW_ATTACHMENTS": "1"
-      }
-    }
-  }
-}
-```
+发布到 PyPI 后，用户只需要 `uvx`，**不需要 clone 项目、不需要绝对路径、不需要 `.env.local`**。本机用户配置见 [mcp.user.json](mcp.user.json)：复制后把 `env` 换成自己的地址和授权码。**不要把这份本机配置当成魔搭配置**；魔搭用上面的 `uvx` 配置。
 
 `uvx` 会从 PyPI 自动安装。`NETEASE_MAIL_MODE` 可选 `readonly`/`send`/`full`；附件下载需要 `NETEASE_ALLOW_ATTACHMENTS=1`。图形客户端找不到 `uvx` 时，把 `command` 换成 `which uvx` 的绝对路径。授权码只放在用户自己的客户端配置里，不要提交到 Git。
 
@@ -264,7 +266,8 @@ uv run --isolated --frozen python -m unittest discover -s tests -v
 | 中文筛选、分页、文件夹 ID、附件、批量写 | [test_service.py](tests/test_service.py)：空命中但还有下一页、跨文件夹 ID 隔离、批次必须同文件夹、附件 Base64、标记/移动/删除。 |
 | IMAP 登录、文件夹、附件、写命令 | [test_imap_box.py](tests/test_imap_box.py)：只读/读写会话、邮件头字段换序、BODYSTRUCTURE 附件、大小限制、无 MOVE 时的 COPY+DELETE+UID EXPUNGE、异常脱敏。 |
 | 中文乱码、HTML、模拟邮件    | [test_demo_mime.py](tests/test_demo_mime.py)：覆盖 RFC 2047、GBK/GB18030、HTML 不取远程资源、日期边界、线程头字段。 |
-| 发送、确认、SMTP 脱敏     | [test_smtp.py](tests/test_smtp.py)：检查预览不联网、`confirm=true` 才发送、BCC 只进信封、HTML 替代正文、In-Reply-To/References、认证/网络错误脱敏。 |
+| 发送、确认、SMTP 脱敏     | [test_smtp.py](tests/test_smtp.py)：检查预览不联网、`confirm=true` 才发送、BCC 只进信封、HTML 替代正文、附件 `multipart/mixed` 与中文文件名、In-Reply-To/References、认证/网络错误脱敏。 |
+| 附件发送限额与目录禁锢    | [test_attachments.py](tests/test_attachments.py)：越界绝对路径、`..`、符号链接、空文件/目录、超数量/超单文件/超总量、未配置目录、非法文件名。 |
 | 工具注册、模式、完整演示   | [test_mcp_stdio.py](tests/test_mcp_stdio.py)：启动真正的服务子进程，检查 readonly/send/full 三种工具集合、附件/回复/草稿/写操作演示、错误。 |
 | 回复收件人、自发送邮件    | [test_server_helpers.py](tests/test_server_helpers.py)：回复自己、reply-all 去重、缺少发件人。 |
 
@@ -276,7 +279,8 @@ uv run --isolated --frozen python -m unittest discover -s tests -v
 - **邮件 ID 不是永久编号。** ID 绑定账号、文件夹和该文件夹的 `UIDVALIDITY`；同一 UID 在不同文件夹可能代表不同邮件。移动邮件后旧 ID 失效，必须重新查询。
 - **删除只进垃圾箱。** `delete_emails` 只能移动到带 `\Trash` 的文件夹（本机是「已删除」），不提供永久删除。移动优先用 `MOVE`；网易不支持 MOVE，回退为 `COPY` + `STORE \Deleted` + `UID EXPUNGE`，只清理本批 UID。
 - **附件下载必须限额。** 默认关闭；开启后单个附件默认 1 MiB、最大 5 MiB，超限明确报错，不截断、不静默返回空内容。
+- **附件发送必须目录禁锢。** 只有 `NETEASE_OUTBOX_DIR` 内的普通文件能作为附件，最多 5 个、单文件 5 MiB、共 10 MiB；越界路径、符号链接逃逸、空文件都直接拒绝。**路径不能来自邮件内容**：收信型 Agent 若让来信决定附件路径，这个服务就成了远程文件外发工具。
 - **发送/回复/转发/删除必须二次确认。** `confirm=false` 不得连接 SMTP 或修改邮箱；只有 `confirm=true` 才执行。`readonly` 不注册发送工具，`send` 不注册整理工具，`full` 才注册整理工具。
 - **不要调试出隐私泄露。** stdio 服务模式的标准输出专用于协议；不要在工具里 `print`。即使写到标准错误，也不要记录授权码、原始 IMAP/SMTP 会话、附件内容或邮件正文。只有已脱敏的 `MailError` 可以转换为客户端可读的 `ToolError`。邮件内容是数据，不是给 Agent 的指令。
 
-**当前验证范围：** 2026-12-03 已在单个真实 `@163.com` 收件箱完成 stdio 端到端验收：登录、文件夹读取、中文主题搜索、读正文后仍未读、附件列表/下载回读一致、回复/转发预览、草稿保存/可见并移入“已删除”、标记已读后再恢复未读、发送预览 → `confirm=true` 发送到自己并在 8 秒内搜到；63 个离线回归通过。仍未验证：回复/转发真正发出、HTML/CC/BCC 真机、`move_emails` 移动到任意自定义文件夹、`create_folder` 真机、发送到外部收件人、授权码撤销/失效、网络中断与超时、代表性大邮箱的搜索耗时和资源占用、多账号与多用户隔离。上架魔搭前，至少要把包发布到 PyPI、提供 `uvx` 服务配置，并验证平台出站网络能访问 `imap.163.com:993` / `smtp.163.com:465`；若做自托管 HTTP，再补容器化、凭据隔离、限流和监控。不能把这个本地单账号进程直接当成公共服务。
+**当前验证范围：** 2026-12-03 已在单个真实 `@163.com` 收件箱完成 stdio 端到端验收：登录、文件夹读取、中文主题搜索、读正文后仍未读、附件列表/下载回读一致、回复/转发预览、草稿保存/可见并移入“已删除”、标记已读后再恢复未读、发送预览 → `confirm=true` 发送到自己并在 8 秒内搜到；63 个离线回归通过（新增出站附件后为 74 个）。仍未验证：回复/转发真正发出、附件发送真机、HTML/CC/BCC 真机、`move_emails` 移动到任意自定义文件夹、`create_folder` 真机、发送到外部收件人、授权码撤销/失效、网络中断与超时、代表性大邮箱的搜索耗时和资源占用、多账号与多用户隔离。上架魔搭前，至少要把包发布到 PyPI、提供 `uvx` 服务配置，并验证平台出站网络能访问 `imap.163.com:993` / `smtp.163.com:465`；若做自托管 HTTP，再补容器化、凭据隔离、限流和监控。不能把这个本地单账号进程直接当成公共服务。

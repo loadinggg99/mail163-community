@@ -1,0 +1,69 @@
+{
+  "schemaVersion": 1,
+  "backend": "native",
+  "rasterEngine": "pdfium",
+  "source": "saved",
+  "inputPath": "/Volumes/Code/agent_development_workspace/netease-mail-mcp/build_tzb/out/作品文本+计算机学院+Mail163 Community：面向AI Agent的163邮箱安全接入中间件.pdf",
+  "sourceSha256": "16fa9205dcd4e822dd2a50efcd7c05e1d12cde4e167c3602fbd627fb390473b1",
+  "dpi": 144,
+  "pageCount": 11,
+  "images": [
+    {
+      "index": 1,
+      "page": 2,
+      "path": "/Volumes/Code/agent_development_workspace/netease-mail-mcp/build_tzb/.preview_fmt2/r/page-0001.png",
+      "width": 1191,
+      "height": 1684,
+      "rectangle": {
+        "x": 0,
+        "y": 0,
+        "width": 793.7333333333333,
+        "height": 1122.5333333333333
+      },
+      "byteLength": 140085
+    },
+    {
+      "index": 2,
+      "page": 6,
+      "path": "/Volumes/Code/agent_development_workspace/netease-mail-mcp/build_tzb/.preview_fmt2/r/page-0002.png",
+      "width": 1191,
+      "height": 1684,
+      "rectangle": {
+        "x": 0,
+        "y": 0,
+        "width": 793.7333333333333,
+        "height": 1122.5333333333333
+      },
+      "byteLength": 309565
+    },
+    {
+      "index": 3,
+      "page": 7,
+      "path": "/Volumes/Code/agent_development_workspace/netease-mail-mcp/build_tzb/.preview_fmt2/r/page-0003.png",
+      "width": 1191,
+      "height": 1684,
+      "rectangle": {
+        "x": 0,
+        "y": 0,
+        "width": 793.7333333333333,
+        "height": 1122.5333333333333
+      },
+      "byteLength": 328885
+    },
+    {
+      "index": 4,
+      "page": 8,
+      "path": "/Volumes/Code/agent_development_workspace/netease-mail-mcp/build_tzb/.preview_fmt2/r/page-0004.png",
+      "width": 1191,
+      "height": 1684,
+      "rectangle": {
+        "x": 0,
+        "y": 0,
+        "width": 793.7333333333333,
+        "height": 1122.5333333333333
+      },
+      "byteLength": 230532
+    }
+  ],
+  "missingFonts": []
+}

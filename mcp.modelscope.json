@@ -3,7 +3,7 @@
     "mail163-community": {
       "command": "uvx",
       "args": [
-        "mail163-community@latest"
+        "mail163-community"
       ],
       "env": {
         "NETEASE_EMAIL": "your-account@163.com",

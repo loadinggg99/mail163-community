@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "backend": "native",
+  "rasterEngine": "pdfium",
+  "source": "saved",
+  "inputPath": "/Volumes/Code/agent_development_workspace/netease-mail-mcp/build_tzb/out/申报书+计算机学院+Mail163 Community：面向AI Agent的163邮箱安全接入中间件.pdf",
+  "sourceSha256": "570916b1342f916a1971fe9a1187e1f3b376b9d438f1da0acf3d92d1e66871ab",
+  "dpi": 144,
+  "pageCount": 7,
+  "images": [
+    {
+      "index": 1,
+      "page": 3,
+      "path": "/Volumes/Code/agent_development_workspace/netease-mail-mcp/build_tzb/.preview_a1new/r/page-0001.png",
+      "width": 1684,
+      "height": 2382,
+      "rectangle": {
+        "x": 0,
+        "y": 0,
+        "width": 1122.5333333333333,
+        "height": 1587.4
+      },
+      "byteLength": 294718
+    }
+  ],
+  "missingFonts": []
+}

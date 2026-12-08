@@ -1,15 +1,18 @@
 """SMTP sending, the only write path outside the read-only IMAP backend.
 
 Registered only in send/full mode. confirm=True is required before connecting to
-SMTP; without it the caller gets a preview. Text and HTML only, no attachments.
+SMTP; without it the caller gets a preview. Attachments arrive already validated
+and read by attachments.from_paths, so this module never touches the filesystem.
 """
 import os
 import re
 import smtplib
 import ssl
+from collections.abc import Sequence
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 
+from .attachments import Outgoing
 from .models import MailError
 
 _SMTP_HOST = "smtp.163.com"
@@ -63,7 +66,8 @@ def _thread_header(value: str, label: str) -> str:
 
 def prepare(*, to: str, subject: str, body: str, cc: str = "", bcc: str = "",
             html: bool = False, demo: bool = False,
-            in_reply_to: str = "", references: str = ""):
+            in_reply_to: str = "", references: str = "",
+            attachments: Sequence[Outgoing] = ()):
     """Validate inputs and build an EmailMessage with recipient lists."""
     to_list = _recipients(to, "to")
     cc_list = _recipients(cc, "cc")
@@ -97,23 +101,37 @@ def prepare(*, to: str, subject: str, body: str, cc: str = "", bcc: str = "",
         msg.add_alternative(body, subtype="html")
     else:
         msg.set_content(body)
+    # add_attachment converts the message to multipart/mixed, so it must run after
+    # the body and its HTML alternative; the reverse order loses the body.
+    for item in attachments:
+        msg.add_attachment(item.data, maintype=item.maintype, subtype=item.subtype,
+                           filename=item.filename)
     return msg, to_list, cc_list, bcc_list
+
+
+def _summary(attachments: Sequence[Outgoing]) -> list[dict]:
+    """Describe attachments for the confirmation preview: names and sizes only."""
+    return [{"filename": item.filename, "size": item.size,
+             "content_type": item.content_type} for item in attachments]
 
 
 def preview(*, to: str, subject: str, body: str, cc: str = "", bcc: str = "",
             html: bool = False, demo: bool = False,
-            in_reply_to: str = "", references: str = "") -> dict:
+            in_reply_to: str = "", references: str = "",
+            attachments: Sequence[Outgoing] = ()) -> dict:
     """Validate inputs and return a preview without connecting to SMTP."""
     msg, to_list, cc_list, bcc_list = prepare(to=to, subject=subject, body=body,
                                               cc=cc, bcc=bcc, html=html, demo=demo,
-                                              in_reply_to=in_reply_to, references=references)
+                                              in_reply_to=in_reply_to, references=references,
+                                              attachments=attachments)
     return {
         "sent": False,
         "needs_confirmation": True,
         "preview": {
             "to": to_list, "cc": cc_list, "bcc": bcc_list,
             "subject": msg["Subject"], "body_preview": body[:500],
-            "body_chars": len(body), "html": bool(html), "attachments": 0,
+            "body_chars": len(body), "html": bool(html),
+            "attachments": _summary(attachments),
             "in_reply_to": in_reply_to or None,
         },
         "next": "确认后以 confirm=true 再调用；不会自动重试。",
@@ -122,17 +140,21 @@ def preview(*, to: str, subject: str, body: str, cc: str = "", bcc: str = "",
 
 def send(*, to: str, subject: str, body: str, cc: str = "", bcc: str = "",
          html: bool = False, confirm: bool = False, demo: bool = False,
-         in_reply_to: str = "", references: str = "") -> dict:
+         in_reply_to: str = "", references: str = "",
+         attachments: Sequence[Outgoing] = ()) -> dict:
     """Send only when confirm=True; otherwise return a preview."""
     if not confirm:
         return preview(to=to, subject=subject, body=body, cc=cc, bcc=bcc, html=html, demo=demo,
-                       in_reply_to=in_reply_to, references=references)
+                       in_reply_to=in_reply_to, references=references,
+                       attachments=attachments)
     msg, to_list, cc_list, bcc_list = prepare(to=to, subject=subject, body=body,
                                               cc=cc, bcc=bcc, html=html, demo=demo,
-                                              in_reply_to=in_reply_to, references=references)
+                                              in_reply_to=in_reply_to, references=references,
+                                              attachments=attachments)
     if demo:
         return {"sent": True, "demo": True, "to": to_list, "cc": cc_list,
                 "bcc_count": len(bcc_list), "subject": msg["Subject"],
+                "attachment_count": len(attachments),
                 "message_id": msg["Message-ID"], "note": "演示模式未连接 SMTP。"}
 
     address, code = _config()
@@ -151,4 +173,5 @@ def send(*, to: str, subject: str, body: str, cc: str = "", bcc: str = "",
         raise MailError("163 SMTP 网络连接失败或超时。") from None
     return {"sent": True, "demo": False, "to": to_list, "cc": cc_list,
             "bcc_count": len(bcc_list), "subject": msg["Subject"],
+            "attachment_count": len(attachments),
             "message_id": msg["Message-ID"]}

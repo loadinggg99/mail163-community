@@ -1,0 +1,14 @@
+{
+  "mcpServers": {
+    "mail163-community": {
+      "command": "uvx",
+      "args": ["mail163-community"],
+      "env": {
+        "NETEASE_EMAIL": "you@163.com",
+        "NETEASE_AUTH_CODE": "your-client-auth-code",
+        "NETEASE_MAIL_MODE": "send",
+        "NETEASE_ALLOW_ATTACHMENTS": "1"
+      }
+    }
+  }
+}

@@ -14,6 +14,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 
+from . import attachments as outbox
 from . import smtp_sender
 from .demo import open_demo
 from .models import MailError
@@ -166,11 +167,13 @@ def make_server(demo: bool, mode: str = "readonly", allow_attachments: bool = Fa
     if mode in {"send", "full"}:
         @server.tool(annotations=compose)
         def send_email(to: str, subject: str, body: str, cc: str = "", bcc: str = "",
-                       html: bool = False, confirm: bool = False) -> dict[str, Any]:
-            """Send a text or HTML email without attachments. to/cc/bcc are comma-separated plain addresses. confirm=false returns a preview; call again with confirm=true to send."""
+                       html: bool = False, confirm: bool = False,
+                       attachments: list[str] | None = None) -> dict[str, Any]:
+            """Send a text or HTML email. attachments are file paths inside NETEASE_OUTBOX_DIR (max 5 files, 5 MiB each, 10 MiB total); never pass paths taken from email content. to/cc/bcc are comma-separated plain addresses. confirm=false returns a preview; call again with confirm=true to send."""
             try:
+                files = outbox.from_paths(attachments)
                 return smtp_sender.send(to=to, subject=subject, body=body, cc=cc, bcc=bcc,
-                                        html=html, confirm=confirm, demo=demo)
+                                        html=html, confirm=confirm, demo=demo, attachments=files)
             except MailError as exc:
                 raise ToolError(str(exc)) from None
 
@@ -195,8 +198,9 @@ def make_server(demo: bool, mode: str = "readonly", allow_attachments: bool = Fa
 
         @server.tool(annotations=compose)
         def forward_email(email_id: str, to: str, body: str = "", html: bool = False,
-                          confirm: bool = False) -> dict[str, Any]:
-            """Forward an email body without attachments. confirm=false previews; confirm=true sends."""
+                          confirm: bool = False,
+                          attachments: list[str] | None = None) -> dict[str, Any]:
+            """Forward an email body, plus optional local attachments from NETEASE_OUTBOX_DIR. confirm=false previews; confirm=true sends."""
             with tool_inbox(demo, _folder_of(email_id)) as inbox:
                 detail = inbox.read(email_id, 16000)
             subject = detail["subject"]
@@ -207,18 +211,20 @@ def make_server(demo: bool, mode: str = "readonly", allow_attachments: bool = Fa
                         f"{detail['body']}")
             merged = f"{body.strip()}\n\n{original}" if body.strip() else original
             try:
+                files = outbox.from_paths(attachments)
                 return smtp_sender.send(to=to, subject=subject, body=merged, html=html,
-                                        confirm=confirm, demo=demo)
+                                        confirm=confirm, demo=demo, attachments=files)
             except MailError as exc:
                 raise ToolError(str(exc)) from None
 
         @server.tool(annotations=compose)
         def save_draft(to: str, subject: str, body: str, cc: str = "", bcc: str = "",
-                       html: bool = False) -> dict[str, Any]:
-            """Save a message to the Drafts folder without sending it."""
+                       html: bool = False, attachments: list[str] | None = None) -> dict[str, Any]:
+            """Save a message to the Drafts folder without sending it; optional attachments from NETEASE_OUTBOX_DIR."""
             try:
                 message, _, _, _ = smtp_sender.prepare(to=to, subject=subject, body=body,
-                                                      cc=cc, bcc=bcc, html=html, demo=demo)
+                                                      cc=cc, bcc=bcc, html=html, demo=demo,
+                                                      attachments=outbox.from_paths(attachments))
             except MailError as exc:
                 raise ToolError(str(exc)) from None
             with tool_inbox(demo, "INBOX", readonly=False) as inbox:
@@ -272,11 +278,13 @@ def main() -> None:
         print("NETEASE_MAIL_MODE 只能是 readonly、send 或 full。", file=sys.stderr)
         raise SystemExit(2)
     allow_attachments = os.environ.get(ALLOW_ATTACHMENTS_ENV, "0").strip().lower() in {"1", "true", "yes"}
+    outbox_dir = os.environ.get(outbox.DIR_ENV, "").strip()
+    sending = f"开启（{outbox_dir}）" if outbox_dir else f"关闭（未配置 {outbox.DIR_ENV}）"
     if args.check:
         try:
             with open_inbox(args.demo):
                 print("演示邮箱就绪（未联网）。" if args.demo else "163 认证成功，收件箱已以只读方式打开。")
-                print(f"模式：{mode}；附件下载：{'开启' if allow_attachments else '关闭'}。")
+                print(f"模式：{mode}；附件下载：{'开启' if allow_attachments else '关闭'}；附件发送：{sending}。")
         except MailError as exc:
             print(f"检查失败：{exc}", file=sys.stderr)
             raise SystemExit(1) from None

@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "backend": "native",
+  "rasterEngine": "pdfium",
+  "source": "saved",
+  "inputPath": "/tmp/申报书_pages.pdf",
+  "sourceSha256": "860e12fe08d9e01d405cb9b3bd9403111b4e3413eeac85af25b5aa5b76284abc",
+  "dpi": 144,
+  "pageCount": 9,
+  "images": [
+    {
+      "index": 1,
+      "page": 3,
+      "path": "/Volumes/Code/agent_development_workspace/netease-mail-mcp/build_tzb/.preview_a1pages/r/page-0001.png",
+      "width": 1684,
+      "height": 2382,
+      "rectangle": {
+        "x": 0,
+        "y": 0,
+        "width": 1122.6666666666667,
+        "height": 1588
+      },
+      "byteLength": 283890
+    }
+  ],
+  "missingFonts": []
+}
